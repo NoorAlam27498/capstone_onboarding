@@ -1,0 +1,497 @@
+{
+  "name": "Lead_Scoring_3",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-score",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ec5fb40b-2d46-48f5-a3e9-221b79e42c76",
+      "name": "Webhook",
+      "webhookId": "c8efa17e-727c-4660-81b5-e50d507cd01b"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $input.first().json;\nconst body = inputData.body || {};  // <-- KEY CHANGE\n\nconst email = body.email || '';\nconst companySize = body.companySize || 0;\nconst linkedinUrl = body.linkedinUrl || '';\n\nlet domain = '';\nif (email && email.includes('@')) {\n    domain = email.split('@')[1].toLowerCase();\n}\n\nreturn [{\n    json: {\n        email: email,\n        domain: domain,\n        companySize: companySize,\n        linkedinUrl: linkedinUrl\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "55e7561d-232f-461f-813e-4fd1e2894762",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e33a0911-e046-48fa-aeab-0046545d4554",
+              "leftValue": "={{ $json.isBlacklisted }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        832,
+        0
+      ],
+      "id": "e4d60ec0-86bc-4db6-8663-fdbe929fa5d5",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"error\": \"Domain is blacklisted\",\n  \"domain\": \"{{ $json.blacklistedDomain }}\"\n}",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1040,
+        -96
+      ],
+      "id": "3140b168-2258-4ece-a8da-7f832b1effb7",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst email = data.email;\nconst domain = data.domain;\nconst companySize = data.companySize;\nconst linkedinUrl = data.linkedinUrl || '';\n\n// Define free email providers\nconst freeProviders = [\n    'gmail.com', 'yahoo.com', 'hotmail.com', \n    'outlook.com', 'icloud.com', 'aol.com', \n    'protonmail.com', 'mail.com'\n];\n\n// Calculate base score\nlet score = 0;\nlet emailType = '';\n\nif (freeProviders.includes(domain)) {\n    score += 10;\n    emailType = 'generic';\n} else {\n    score += 50;\n    emailType = 'corporate';\n}\n\n// Add company size bonuses\nif (companySize > 50) score += 10;\nif (companySize > 100) score += 20;\nif (companySize > 500) score += 30;\n\n// LinkedIn bonus\nif (linkedinUrl && linkedinUrl.includes('linkedin.com')) score += 15;\n\n// Add timestamp\nconst createdAt = new Date().toISOString();\n\nreturn [{\n    json: {\n        email: email,\n        domain: domain,\n        companySize: companySize,\n        score: score,\n        emailType: emailType,\n        linkedinUrl: linkedinUrl,\n        createdAt: createdAt\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        96
+      ],
+      "id": "2d6f0cfe-1c7c-4fb6-bc5a-5955fa6bc610",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "5a4c5f5e-7919-4976-88d3-e9aaa6097505",
+              "leftValue": "={{ $json.leadExists }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1664,
+        96
+      ],
+      "id": "2f7278d7-ec8d-4d39-b734-77e674406d54",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n    \"success\": true,\n    \"message\": \"Lead processed successfully\",\n    \"score\": \"{{ $('Code in JavaScript3').item.json.score }}\",\n    \"emailType\": \"{{ $('Code in JavaScript3').item.json.emailType }}\",\n    \"action\": \"{{$('Code in JavaScript3').item.json.leadExists ? 'updated' : 'created'}}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2080,
+        0
+      ],
+      "id": "89c4bc10-2012-487d-979d-ca6aa7611f03",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n    \"success\": true,\n    \"message\": \"Lead processed successfully\",\n    \"score\": \"{{ $('Code in JavaScript3').item.json.score }}\",\n    \"emailType\": \"{{ $('Code in JavaScript3').item.json.emailType }}\",\n    \"action\": \"{{ $('Code in JavaScript3').item.json.leadExists ? 'updated' : 'created' }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2080,
+        192
+      ],
+      "id": "3193cb6b-87dc-4023-b19a-b668874bce0d",
+      "name": "Respond to Webhook2"
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "getAll",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pl4psyj5llc7l9r",
+        "table": "mrpdkb6id4iomxh",
+        "options": {
+          "where": "=(domain,eq,{{$json.domain}})"
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "d4f77498-b1e6-41c6-ab25-9c9657c2e234",
+      "name": "Get many rows",
+      "alwaysOutputData": true,
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "getAll",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pl4psyj5llc7l9r",
+        "table": "mpnk7tlhwmrgtvc",
+        "options": {
+          "where": "=(email,eq,{{ $json.email }})"
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        1248,
+        96
+      ],
+      "id": "7d8eaf91-fdde-4e26-8a00-a156c42c5390",
+      "name": "Get many rows1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "update",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pl4psyj5llc7l9r",
+        "table": "mpnk7tlhwmrgtvc",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldName": "Id",
+              "fieldValue": "={{ $json.existingLeadId }}"
+            },
+            {
+              "fieldName": "score",
+              "fieldValue": "={{ $json.score }}"
+            },
+            {
+              "fieldName": "companySize",
+              "fieldValue": "={{$json.companySize}}"
+            },
+            {
+              "fieldName": "emailType",
+              "fieldValue": "={{$json.emailType}}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        1872,
+        0
+      ],
+      "id": "1d9284c3-96f9-458f-a396-fcacc7f813b2",
+      "name": "Update a row",
+      "alwaysOutputData": true,
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "create",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pl4psyj5llc7l9r",
+        "table": "mpnk7tlhwmrgtvc",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldName": "email",
+              "fieldValue": "={{$json.email}}"
+            },
+            {
+              "fieldName": "domain",
+              "fieldValue": "={{$json.domain}}"
+            },
+            {
+              "fieldName": "companySize",
+              "fieldValue": "={{$json.companySize}}"
+            },
+            {
+              "fieldName": "score",
+              "fieldValue": "={{$json.score}}"
+            },
+            {
+              "fieldName": "emailType",
+              "fieldValue": "={{$json.emailType}}"
+            },
+            {
+              "fieldName": "linkedinUrl",
+              "fieldValue": "={{$json.linkedinUrl}}"
+            },
+            {
+              "fieldName": "createdOn",
+              "fieldValue": "={{$json.createdOn}}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        1872,
+        192
+      ],
+      "id": "fda506a0-dfcd-4329-b2c6-451cd1d7e732",
+      "name": "Create a row",
+      "alwaysOutputData": true,
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get blacklist data from the NocoDB node\nconst blacklistResponse = $input.first().json;\n\n// Get lead data from Node 2 (Extract Domain)\nconst leadData = $('Code in JavaScript').item.json;\n\n// Helper function to extract blacklist array from various response formats\nfunction extractBlacklistArray(response) {\n    // Case 1: Direct array\n    if (Array.isArray(response)) {\n        return response;\n    }\n    \n    // Case 2: Object with 'records' array (common NocoDB format)\n    if (response.records && Array.isArray(response.records)) {\n        return response.records;\n    }\n    \n    // Case 3: Object with 'results' array\n    if (response.results && Array.isArray(response.results)) {\n        return response.results;\n    }\n    \n    // Case 4: Object with 'data' array\n    if (response.data && Array.isArray(response.data)) {\n        return response.data;\n    }\n    \n    // Case 5: Single object (if only one result and not wrapped)\n    if (response.domain || response.Id) {\n        return [response];\n    }\n    \n    // No matches found\n    return [];\n}\n\n// Extract the blacklist array\nconst blacklistItems = extractBlacklistArray(blacklistResponse);\n\n// Check if domain is blacklisted\n// Also check if the domain in the response matches the lead's domain\nconst leadDomain = leadData.domain;\nlet isBlacklisted = false;\nlet blacklistedDomain = null;\n\n// Loop through blacklist items to find a match\nfor (const item of blacklistItems) {\n    const itemDomain = item.domain || item.Domain || item.blacklisted_domain;\n    \n    if (itemDomain && itemDomain.toLowerCase() === leadDomain.toLowerCase()) {\n        isBlacklisted = true;\n        blacklistedDomain = itemDomain;\n        break;\n    }\n}\n\n// DEBUG: Log to console - check these in n8n execution log\nconsole.log('Blacklist Response Type:', typeof blacklistResponse);\nconsole.log('Blacklist Response:', JSON.stringify(blacklistResponse));\nconsole.log('Lead Domain:', leadDomain);\nconsole.log('Is Blacklisted:', isBlacklisted);\nconsole.log('Blacklisted Domain:', blacklistedDomain);\n\n// Return BOTH the decision AND the lead data\nreturn [{\n    json: {\n        // Decision fields\n        isBlacklisted: isBlacklisted,\n        blacklistedDomain: blacklistedDomain,\n        \n        // Lead data fields (passed through)\n        email: leadData.email,\n        domain: leadData.domain,\n        companySize: leadData.companySize,\n        linkedinUrl: leadData.linkedinUrl || ''\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "13885a3a-8ba8-41b9-8ca6-2c41ce35a36f",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input (this should be the output from Get many rows1)\nconst inputData = $input.first().json;\n\n// Simple debug - log what we received\nconsole.log('Input type:', Array.isArray(inputData) ? 'Array' : typeof inputData);\nconsole.log('Input length:', Array.isArray(inputData) ? inputData.length : 'N/A');\n\n// Check if lead exists\n// Case 1: Direct array (most common for HTTP Request)\nlet leadExists = false;\nlet existingLeadId = null;\n\nif (Array.isArray(inputData)) {\n    leadExists = inputData.length > 0;\n    if (leadExists) {\n        existingLeadId = inputData[0].Id;\n    }\n}\n// Case 2: Object with records array (NocoDB node format)\nelse if (inputData.records && Array.isArray(inputData.records)) {\n    leadExists = inputData.records.length > 0;\n    if (leadExists) {\n        existingLeadId = inputData.records[0].Id;\n    }\n}\n// Case 3: Single object (if Get many rows1 returns just one record)\nelse if (inputData.Id && inputData.email) {\n    leadExists = true;\n    existingLeadId = inputData.Id;\n}\n\n// Get lead data from Node 7 (Calculate Score node)\n// Replace 'Code in JavaScript2' with YOUR Calculate Score node name\nconst scoreNodeName = 'Code in JavaScript1'; // <-- CHANGE THIS TO YOUR NODE NAME\nconst leadData = $(scoreNodeName).item.json;\n\n// Return with the flag\nreturn [{\n    json: {\n        leadExists: leadExists,\n        existingLeadId: existingLeadId,\n        // Preserve lead data\n        email: leadData.email,\n        domain: leadData.domain,\n        companySize: leadData.companySize,\n        score: leadData.score,\n        emailType: leadData.emailType,\n        linkedinUrl: leadData.linkedinUrl || '',\n        createdAt: leadData.createdAt\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1456,
+        96
+      ],
+      "id": "57f04cbe-6b88-4974-8f9f-e2e398579b2e",
+      "name": "Code in JavaScript3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Get many rows1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Update a row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a row": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a4fa24d1-f76c-4ce6-ad2b-c312328800f7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "10e9b801365fe60b631d490b316e6ca09b4b501a9ad8c7dc667b312423839581"
+  },
+  "id": "c7X5a01n4wtwxDwb",
+  "tags": []
+}

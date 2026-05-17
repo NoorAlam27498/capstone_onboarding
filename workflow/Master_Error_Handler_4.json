@@ -1,0 +1,349 @@
+{
+  "name": "Master_Error_Handler_4",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9ba9a2b7-a3d7-4529-a85e-48218c6a6bdd",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the error data from the Error Trigger\nconst errorData = $input.first().json;\n\n// Extract workflow information\nconst workflowInfo = errorData.workflow || {};\nconst executionInfo = errorData.execution || {};\n\n// Get the failed node name safely\nlet failedNode = 'Unknown Node';\nif (executionInfo.lastNodeExecuted) {\n  failedNode = executionInfo.lastNodeExecuted;\n}\n\n// Get error message safely\nlet errorMessage = 'No error message provided';\nif (executionInfo.error && executionInfo.error.message) {\n  errorMessage = executionInfo.error.message;\n}\n\n// Get error stack trace\nlet errorStack = '';\nif (executionInfo.error && executionInfo.error.stack) {\n  errorStack = executionInfo.error.stack;\n}\n\n// Format the error for database and alerts\nconst formattedError = {\n  // Workflow identification\n  workflowName: workflowInfo.name || 'Unknown Workflow',\n  workflowId: workflowInfo.id || '',\n  \n  // Error details\n  nodeFailed: failedNode,\n  errorMessage: errorMessage,\n  errorStack: errorStack,\n  \n  // Execution context\n  executionId: executionInfo.id || '',\n  executionUrl: executionInfo.url || '',\n  \n  // Timing and data\n  timestamp: new Date().toISOString(),\n  failedInput: JSON.stringify(errorData.input || {}),\n  \n  // For circuit breaker - we'll count this error\n  errorType: 'execution_failure'\n};\n\n// Return the formatted error\nreturn [{ json: formattedError }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "46c47e95-ed71-42e8-86b0-83f55c6f5ba7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/1504804146736398496/42N5vhGDNtNIfrFh6G2VvrZqVf-qiwvCXGP8fZpFQ3zNOGGjF2SWTkDroi5mKSBx0pr3",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"embeds\": [\n    {\n      \"title\": \"🚨 Workflow Execution Failed\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Workflow\",\n          \"value\": \"{{$json.workflowName}}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Node Failed\",\n          \"value\": \"{{$json.nodeFailed}}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Execution ID\",\n          \"value\": \"{{$json.executionId}}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Error Message\",\n          \"value\": \"```{{$json.errorMessage}}```\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Timestamp\",\n          \"value\": \"{{$json.timestamp}}\",\n          \"inline\": true\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Master Error Handler v1.0\"\n      },\n      \"timestamp\": \"{{$json.timestamp}}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        0
+      ],
+      "id": "59f99fd8-1aee-4503-9fd2-54c2dcfc2fe7",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "create",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pl7pjf56f0m0x1l",
+        "table": "moem1kde8ptbzi7",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldName": "workflow_name",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.workflowName }}"
+            },
+            {
+              "fieldName": "workflow_id",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.workflowId }}"
+            },
+            {
+              "fieldName": "node_failed",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.nodeFailed }}"
+            },
+            {
+              "fieldName": "error_message",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.errorMessage }}"
+            },
+            {
+              "fieldName": "error_stack",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.errorStack }}"
+            },
+            {
+              "fieldName": "execution_id",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.executionId }}"
+            },
+            {
+              "fieldName": "timestamp",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.timestamp }}"
+            },
+            {
+              "fieldName": "failed_input",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.failedInput }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        624,
+        0
+      ],
+      "id": "64b5cbf4-4fde-4fec-a297-6fae27001214",
+      "name": "Create a row",
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "getAll",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pl7pjf56f0m0x1l",
+        "table": "moem1kde8ptbzi7",
+        "options": {
+          "sort": {
+            "property": [
+              {
+                "field": "timestamp",
+                "direction": "desc"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        832,
+        0
+      ],
+      "id": "a16fcabc-f723-4fc6-89ab-5264a4fd0d6e",
+      "name": "Get many rows",
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the current error (from previous node)\nconst currentError = $input.first().json;\n\n// IMPORTANT: Change this to match YOUR node's exact name\n// Look at your workflow - find the HTTP Request node that gets rows from NocoDB\n// Replace 'Get many rows' with your actual node name\nconst recentErrorsResponse = $node['Get many rows'].json;\n\n// Configuration\nconst ERROR_THRESHOLD = 10;\nconst TIME_WINDOW_MS = 60000; // 1 minute\nconst ONE_MINUTE_AGO = new Date(Date.now() - TIME_WINDOW_MS);\n\n// Extract the list of recent errors\n// Based on your data structure, NocoDB returns a 'list' array\nlet recentErrors = [];\nif (recentErrorsResponse && recentErrorsResponse.list && Array.isArray(recentErrorsResponse.list)) {\n  recentErrors = recentErrorsResponse.list;\n} else if (Array.isArray(recentErrorsResponse)) {\n  // If the response is directly an array\n  recentErrors = recentErrorsResponse;\n}\n\n// Count errors from this workflow in the last minute\nlet recentErrorCount = 0;\nfor (const error of recentErrors) {\n  // Skip if no workflow_id (like your second record with null values)\n  if (!error.workflow_id) {\n    continue;\n  }\n  \n  // Check if this error belongs to the same workflow\n  if (error.workflow_id !== currentError.workflowId) {\n    continue;\n  }\n  \n  // Check if error occurred within the time window\n  if (error.timestamp) {\n    try {\n      const errorTime = new Date(error.timestamp);\n      if (errorTime >= ONE_MINUTE_AGO) {\n        recentErrorCount++;\n      }\n    } catch (e) {\n      // Skip if timestamp is invalid\n      console.log('Invalid timestamp:', error.timestamp);\n    }\n  }\n}\n\n// Include the current error in the count (the one we're processing now)\nrecentErrorCount++;\n\n// Determine if circuit should trip\nconst shouldTripCircuit = recentErrorCount >= ERROR_THRESHOLD;\n\n// Prepare output with circuit breaker data\nconst output = {\n  ...currentError,\n  recentErrorCount: recentErrorCount,\n  errorThreshold: ERROR_THRESHOLD,\n  timeWindowSeconds: TIME_WINDOW_MS / 1000,\n  shouldTripCircuit: shouldTripCircuit,\n  circuitStatus: shouldTripCircuit ? 'OPEN' : 'CLOSED'\n};\n\nreturn [{ json: output }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "d63efdb2-2b0a-41e8-89dd-f4721a7284fd",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6ac9ff37-a92b-4d33-bf6c-6845b0d82faa",
+              "leftValue": "={{ $json.shouldTripCircuit }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "a497b5f5-fab8-4a1a-8891-cd6c6e9314cb",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:5678/api/v1/workflows/{{$json.workflowId}}/deactivate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1456,
+        -96
+      ],
+      "id": "a7bd3680-f066-4814-a8c7-5b7a8655cc9e",
+      "name": "HTTP Request1",
+      "credentials": {
+        "n8nApi": {
+          "id": "NMZD5RBdF0q19nbX",
+          "name": "n8n account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/1504804146736398496/42N5vhGDNtNIfrFh6G2VvrZqVf-qiwvCXGP8fZpFQ3zNOGGjF2SWTkDroi5mKSBx0pr3",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"@developer-team ⚠️ **CIRCUIT BREAKER TRIPPED**\",\n  \"embeds\": [\n    {\n      \"title\": \"🔌 Workflow Automatically Deactivated\",\n      \"color\": 15158332,\n      \"fields\": [\n        {\n          \"name\": \"Workflow\",\n          \"value\": \"{{ $json.workflow_name }}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Failures (last minute)\",\n          \"value\": \"{{$json.recentErrorCount}} / {{$json.errorThreshold}}\",\n          \"inline\": true\n        },\n        {\n          \"name\": \"Action Taken\",\n          \"value\": \"Workflow deactivated to prevent API bans\",\n          \"inline\": false\n        },\n        {\n          \"name\": \"Recovery\",\n          \"value\": \"Investigate the issue, then manually reactivate the workflow in n8n\",\n          \"inline\": false\n        }\n      ],\n      \"footer\": {\n        \"text\": \"Circuit Breaker Pattern - Manual Recovery Required\"\n      },\n      \"timestamp\": \"{{$json.timestamp}}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1456,
+        96
+      ],
+      "id": "c13d6b65-81dc-47b3-bdde-2f7f54ff36bb",
+      "name": "HTTP Request2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c223956d-0216-4840-835b-a902c591112d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "10e9b801365fe60b631d490b316e6ca09b4b501a9ad8c7dc667b312423839581"
+  },
+  "id": "ECCxeeb1JZkIEuB0",
+  "tags": []
+}

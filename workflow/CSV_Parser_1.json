@@ -1,0 +1,128 @@
+{
+  "name": "CSV_Parser_1",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// SIMPLIFIED WORKFLOW - Handles JSON first, then CSV\n// Mode: Run Once For All Items\n\nconst firstItem = $input.first();\n\nconsole.log('=== INPUT DEBUG ===');\nconsole.log('Has binary?', !!firstItem.binary);\nconsole.log('JSON structure keys:', Object.keys(firstItem.json));\nconsole.log('Full JSON preview:', JSON.stringify(firstItem.json).substring(0, 500));\n\n// ============================================\n// STEP 1: EXTRACT JSON DATA (YOUR USE CASE)\n// ============================================\n\nlet jsonData = null;\nlet sourceType = 'unknown';\n\n// Case 1: Body is an array (your raw JSON in Postman)\nif (Array.isArray(firstItem.json.body)) {\n    jsonData = firstItem.json.body;\n    sourceType = 'json.body.array';\n    console.log('✅ Found JSON array in body');\n}\n// Case 2: Body is an object with a data property that's an array\nelse if (firstItem.json.body && Array.isArray(firstItem.json.body.data)) {\n    jsonData = firstItem.json.body.data;\n    sourceType = 'json.body.data.array';\n    console.log('✅ Found JSON array in body.data');\n}\n// Case 3: Root is an array\nelse if (Array.isArray(firstItem.json)) {\n    jsonData = firstItem.json;\n    sourceType = 'json.root.array';\n    console.log('✅ Found JSON array at root');\n}\n// Case 4: Data property is an array\nelse if (firstItem.json.data && Array.isArray(firstItem.json.data)) {\n    jsonData = firstItem.json.data;\n    sourceType = 'json.data.array';\n    console.log('✅ Found JSON array in data');\n}\n// Case 5: Items property is an array\nelse if (firstItem.json.items && Array.isArray(firstItem.json.items)) {\n    jsonData = firstItem.json.items;\n    sourceType = 'json.items.array';\n    console.log('✅ Found JSON array in items');\n}\n\n// ============================================\n// STEP 2: PROCESS JSON DATA\n// ============================================\n\nif (jsonData && jsonData.length > 0) {\n    console.log(`Processing ${jsonData.length} JSON items...`);\n    console.log('First item sample:', JSON.stringify(jsonData[0], null, 2));\n    \n    const results = [];\n    \n    // Helper function to find field case-insensitively\n    function findField(obj, possibleNames) {\n        for (const name of possibleNames) {\n            // Direct match\n            if (obj[name]) return obj[name];\n            \n            // Case-insensitive match\n            const key = Object.keys(obj).find(k => k.toLowerCase() === name.toLowerCase());\n            if (key && obj[key]) return obj[key];\n        }\n        return null;\n    }\n    \n    for (let i = 0; i < jsonData.length; i++) {\n        const item = jsonData[i];\n        \n        // Find firstName (try common variations)\n        let firstName = findField(item, [\n            'firstName', 'firstname', 'first_name', 'first name',\n            'Name', 'name', 'F. Name', 'F.Name', 'First Name'\n        ]);\n        \n        // Find email (try common variations)\n        let email = findField(item, [\n            'email', 'Email', 'e-mail', 'E-mail', 'emailAddress',\n            'email_address', 'Email Address', 'mail'\n        ]);\n        \n        // Auto-detect if still not found\n        if (!firstName) {\n            // Look for any string field that doesn't contain @ and looks like a name\n            for (const [key, value] of Object.entries(item)) {\n                if (typeof value === 'string' && \n                    !value.includes('@') && \n                    value.length > 1 && \n                    value.length < 100 &&\n                    /^[A-Za-z\\s\\-']+$/.test(value)) {\n                    firstName = value;\n                    console.log(`Auto-detected firstName from \"${key}\": ${firstName}`);\n                    break;\n                }\n            }\n        }\n        \n        if (!email) {\n            // Look for any field containing @\n            for (const [key, value] of Object.entries(item)) {\n                if (typeof value === 'string' && value.includes('@')) {\n                    email = value;\n                    console.log(`Auto-detected email from \"${key}\": ${email}`);\n                    break;\n                }\n            }\n        }\n        \n        // Clean and validate\n        if (firstName && email) {\n            firstName = firstName.toString().trim();\n            firstName = firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase();\n            \n            email = email.toString().trim().toLowerCase();\n            \n            results.push({\n                json: {\n                    firstName: firstName,\n                    email: email,\n                    ingestedAt: new Date().toISOString(),\n                    source: sourceType,\n                    originalKeys: Object.keys(item)\n                }\n            });\n            \n            console.log(`✅ Item ${i}: ${firstName} (${email})`);\n        } else {\n            console.log(`❌ Item ${i}: Skipped - Missing firstName (${!!firstName}) or email (${!!email})`);\n            console.log(`   Item data:`, JSON.stringify(item));\n        }\n    }\n    \n    if (results.length === 0) {\n        throw new Error(\n            `No valid items found in JSON.\\n` +\n            `Total items: ${jsonData.length}\\n` +\n            `First item structure: ${JSON.stringify(jsonData[0], null, 2)}`\n        );\n    }\n    \n    console.log(`✅ Success: ${results.length} valid items processed from JSON`);\n    return results;\n}\n\n// ============================================\n// STEP 3: FALLBACK TO CSV (if no JSON found)\n// ============================================\n\nconsole.log('No JSON array found, trying CSV...');\n\nlet csvString = null;\n\n// Check for binary file upload\nif (firstItem.binary) {\n    const binaryKeys = Object.keys(firstItem.binary);\n    console.log('Binary keys:', binaryKeys);\n    \n    for (const key of binaryKeys) {\n        const binaryData = firstItem.binary[key];\n        \n        if (typeof binaryData === 'string') {\n            csvString = binaryData;\n            break;\n        } else if (binaryData && binaryData.data) {\n            csvString = binaryData.data;\n            break;\n        }\n    }\n}\n// Check for CSV as string in JSON\nelse if (typeof firstItem.json.body === 'string') {\n    csvString = firstItem.json.body;\n}\nelse if (typeof firstItem.json.csv === 'string') {\n    csvString = firstItem.json.csv;\n}\n\nif (!csvString) {\n    throw new Error(\n        'No JSON array or CSV data found.\\n' +\n        `Binary: ${!!firstItem.binary}\\n` +\n        `JSON keys: ${Object.keys(firstItem.json).join(', ')}\\n` +\n        `JSON body type: ${typeof firstItem.json.body}\\n` +\n        `Is body array: ${Array.isArray(firstItem.json.body)}\\n` +\n        `Full input: ${JSON.stringify(firstItem.json).substring(0, 300)}`\n    );\n}\n\n// Simple CSV parsing (for completeness)\nconsole.log('Processing CSV...');\nconst lines = csvString.split(/\\r?\\n|\\r/).filter(l => l.trim());\nif (lines.length < 2) {\n    throw new Error(`CSV needs at least 2 lines, got ${lines.length}`);\n}\n\nconst headers = lines[0].split(',').map(h => h.toLowerCase().trim());\nconst results = [];\n\nfor (let i = 1; i < lines.length; i++) {\n    const values = lines[i].split(',');\n    if (values.length >= 2) {\n        results.push({\n            json: {\n                firstName: values[0].trim(),\n                email: values[1].trim(),\n                ingestedAt: new Date().toISOString(),\n                source: 'csv'\n            }\n        });\n    }\n}\n\nconsole.log(`✅ Success: ${results.length} valid items from CSV`);\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "24e210b6-614c-44dc-a89d-040b69e3a04e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=✅ New Lead: {{$json.firstName}} ({{$json.email}})",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "bed3bdb1-c20c-414d-af82-f4d53d47f3d3",
+      "name": "Discord",
+      "webhookId": "ce5738a6-bbf7-4638-b0b1-e7921efe9e47",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "V8GUqZg4vm2SBk5R",
+          "name": "Discord Webhook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "test-csv",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "3626f119-81c8-4ec4-a5cf-0005ebbd5c92",
+      "name": "Webhook",
+      "webhookId": "aedad0ef-9982-46d2-884e-9979673545a1"
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "create",
+        "workspaceId": "w69aa4z8",
+        "projectId": "pvmysym6w5csfge",
+        "table": "m4wk3g0pviqckji",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "a43a2fd5-fe6f-41c9-826b-63cf736b1e6d",
+      "name": "Create a row",
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "z1AGTjxzReGq7wGR",
+          "name": "NocoDB Token account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3baed156-2b07-4d72-bb6a-93b64b07c97f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "10e9b801365fe60b631d490b316e6ca09b4b501a9ad8c7dc667b312423839581"
+  },
+  "id": "G0Hkd6fmEuCjH6Og",
+  "tags": []
+}
